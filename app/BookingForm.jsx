@@ -1,139 +1,119 @@
-import React, { useState } from "react";
-import {
-  View,
-  TextInput,
-  Button,
-  Alert,
-  StyleSheet,
-  Platform,
-  TouchableOpacity,
-  Text,
-} from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { db, auth } from "../firebaseConfig";   // ✅ correct path
-import { useRouter } from "expo-router";        // ✅ use router
+// app/booking.js
+import { useState } from "react";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export default function BookingForm() {
-  const [name, setName] = useState("");
-  const [roomType, setRoomType] = useState("");
-  const [date, setDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [guests, setGuests] = useState("1");
-
-  const router = useRouter(); // ✅ expo-router navigation
+const Booking = () => {
+  const [destination, setDestination] = useState("");
+  const [date, setDate] = useState("");
+  const [guests, setGuests] = useState("");
+  const [budget, setBudget] = useState("");
+  const router = useRouter();
 
   const handleBooking = async () => {
-    const user = auth.currentUser;
-
-    if (!user) {
-      Alert.alert("Error", "You must be logged in to make a booking.");
+    if (!destination || !date || !guests || !budget) {
+      Alert.alert("⚠️ Missing Info", "Please fill in all fields before booking.");
       return;
     }
 
-    if (!name || !roomType || !date || !guests) {
-      Alert.alert("Error", "Please fill all fields.");
-      return;
-    }
+    const newBooking = {
+      destination,
+      date,
+      guests,
+      budget,
+    };
 
     try {
-      await addDoc(collection(db, "bookings"), {
-        userId: user.uid,
-        name,
-        roomType,
-        date: date.toISOString().split("T")[0],
-        guests: parseInt(guests) || 1,
-        createdAt: serverTimestamp(),
-      });
+      // Get existing bookings
+      const storedBookings = await AsyncStorage.getItem("bookings");
+      const bookings = storedBookings ? JSON.parse(storedBookings) : [];
 
-      Alert.alert("Success", "Booking saved!");
-      setName("");
-      setRoomType("");
-      setDate(new Date());
-      setGuests("1");
+      // Add new booking
+      bookings.push(newBooking);
 
-      router.replace("/home");  // ✅ instead of navigation.navigate
+      // Save back to storage
+      await AsyncStorage.setItem("bookings", JSON.stringify(bookings));
+
+      Alert.alert("✅ Success", `Trip to ${destination} booked!`);
+      router.push("/MyBookings");
     } catch (error) {
-      Alert.alert("Error", error.message);
+      Alert.alert("❌ Error", "Could not save booking.");
     }
-  };
-
-  const onChangeDate = (event, selectedDate) => {
-    const currentDate = selectedDate || date;
-    setShowDatePicker(Platform.OS === "ios");
-    setDate(currentDate);
   };
 
   return (
     <View style={styles.container}>
-      <TextInput
-        placeholder="Full Name"
-        value={name}
-        onChangeText={setName}
-        style={styles.input}
-      />
-      <TextInput
-        placeholder="Room Type (e.g. Deluxe, Suite)"
-        value={roomType}
-        onChangeText={setRoomType}
-        style={styles.input}
-      />
-
-      <TouchableOpacity
-        style={styles.dateButton}
-        onPress={() => setShowDatePicker(true)}
-      >
-        <Text style={styles.dateText}>
-          Booking Date: {date.toISOString().split("T")[0]}
-        </Text>
-      </TouchableOpacity>
-      {showDatePicker && (
-        <DateTimePicker
-          value={date}
-          mode="date"
-          display="default"
-          onChange={onChangeDate}
-        />
-      )}
+      <Text style={styles.title}> Book Now</Text>
 
       <TextInput
-        placeholder="Guests"
+        style={styles.input}
+        placeholder="Full name"
+        value={destination}
+        onChangeText={setDestination}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder=" Date (YYYY-MM-DD)"
+        value={date}
+        onChangeText={setDate}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Number of Guests"
+        keyboardType="numeric"
         value={guests}
         onChangeText={setGuests}
-        keyboardType="numeric"
+      />
+      <TextInput
         style={styles.input}
+        placeholder="Cellphone Number"
+        keyboardType="numeric"
+        value={budget}
+        onChangeText={setBudget}
       />
 
-      <Button title="Book Now" onPress={handleBooking} />
+      <TouchableOpacity style={styles.button} onPress={handleBooking}>
+        <Text style={styles.buttonText}>Confirm Booking</Text>
+      </TouchableOpacity>
     </View>
   );
-}
+};
+
+export default Booking;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: "#f0f9ff",
     padding: 20,
     justifyContent: "center",
-    backgroundColor: "#fff",
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    marginBottom: 20,
+    textAlign: "center",
+    color: "#023e8a",
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
+    backgroundColor: "white",
+    padding: 14,
+    borderRadius: 10,
     marginBottom: 12,
-    fontSize: 16,
-  },
-  dateButton: {
     borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-    backgroundColor: "#f9f9f9",
+    borderColor: "#ddd",
   },
-  dateText: {
+  button: {
+    backgroundColor: "#0077b6",
+    padding: 16,
+    borderRadius: 10,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  buttonText: {
+    color: "white",
     fontSize: 16,
-    color: "#333",
+    fontWeight: "bold",
   },
 });

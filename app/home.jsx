@@ -10,19 +10,21 @@ export default function HomeScreen() {
       <Text style={styles.subtitle}>Plan your stay with ease</Text>
 
       <View style={styles.menu}>
-        <Link href="/BookNow" asChild>
-          <TouchableOpacity style={styles.card}>
-            <Ionicons name="bed-outline" size={28} color="#fff" />
-            <Text style={styles.cardText}>Book Now</Text>
-          </TouchableOpacity>
-        </Link>
 
         <Link href="/MyBookings" asChild>
           <TouchableOpacity style={styles.card}>
-            <Ionicons name="calendar-outline" size={28} color="#fff" />
+             <Ionicons name="bed-outline" size={28} color="#fff" />
             <Text style={styles.cardText}>My Bookings</Text>
           </TouchableOpacity>
         </Link>
+
+        {/* 🏨 Added View Available Rooms button under Profile */}
+        <Link href="/AvailableRooms" asChild>
+            <TouchableOpacity style={styles.card}>
+            <Ionicons name="bed-outline" size={28} color="#fff" />
+            <Text style={styles.cardText}> View Available Rooms</Text>
+            </TouchableOpacity>
+            </Link>
 
         <Link href="/Profile" asChild>
           <TouchableOpacity style={styles.card}>

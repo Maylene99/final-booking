@@ -1,154 +1,186 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
-  FlatList,
-  Button,
-  Alert,
-  TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
 } from "react-native";
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  deleteDoc,
-  doc,
-  updateDoc,
-} from "firebase/firestore";
-import { db, auth } from "../firebaseConfig";
- 
-
+import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function MyBookings() {
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const uid = auth.currentUser?.uid;
+  const router = useRouter();
 
-  const loadBookings = async () => {
-    if (!uid) {
-      setBookings([]);
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      const q = query(collection(db, "bookings"), where("userId", "==", uid));
-      const snaps = await getDocs(q);
-      const arr = snaps.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setBookings(arr);
-    } catch (err) {
-      Alert.alert("Error", err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // 🧠 Load bookings from storage when screen opens
   useEffect(() => {
-    loadBookings();
+    const fetchBookings = async () => {
+      const storedBookings = await AsyncStorage.getItem("bookings");
+      if (storedBookings) {
+        setBookings(JSON.parse(storedBookings));
+      }
+    };
+    fetchBookings();
   }, []);
 
-  const removeBooking = async (id) => {
-    try {
-      await deleteDoc(doc(db, "bookings", id));
-      Alert.alert("Booking cancelled!");
-      loadBookings();
-    } catch (err) {
-      Alert.alert("Error", err.message);
-    }
+  // 🗑️ Delete booking
+  const deleteBooking = async (index) => {
+    const updated = bookings.filter((_, i) => i !== index);
+    await AsyncStorage.setItem("bookings", JSON.stringify(updated));
+    setBookings(updated);
+    Alert.alert("✅ Deleted", "The trip has been removed.");
   };
 
-  const quickEdit = async (id, currentGuests = 1) => {
-    try {
-      await updateDoc(doc(db, "bookings", id), { guests: currentGuests + 1 });
-      Alert.alert("Updated guest count!");
-      loadBookings();
-    } catch (err) {
-      Alert.alert("Error", err.message);
-    }
+  // ✏️ Edit booking
+  const editBooking = (index) => {
+    router.push({ pathname: "/edit-booking", params: { index } });
+  };
+
+  // 💳 Pay Now → go to Payment screen
+  const handlePayment = (booking, index) => {
+    router.push({
+      pathname: "/payment",
+      params: { index },
+    });
+  };
+
+  // 🧾 Mark as Paid (after confirmation)
+  const markAsPaid = async (index) => {
+    const updatedBookings = [...bookings];
+    updatedBookings[index].paid = true;
+    await AsyncStorage.setItem("bookings", JSON.stringify(updatedBookings));
+    setBookings(updatedBookings);
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>My Bookings</Text>
+      <Text style={styles.title}>📌 My Bookings</Text>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#007AFF" />
-      ) : (
-        <FlatList
-          data={bookings}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <Text style={styles.label}>Name: {item.name}</Text>
-              <Text style={styles.label}>Room Type: {item.roomType}</Text>
-              <Text style={styles.label}>Date: {item.date}</Text>
-              <Text style={styles.label}>Guests: {item.guests || 1}</Text>
-              <Text style={styles.labelSmall}>Booking ID: {item.id}</Text>
+      <ScrollView style={styles.scroll}>
+        {bookings.length > 0 ? (
+          bookings.map((booking, index) => (
+            <View key={index} style={styles.card}>
+              <Text style={styles.cardTitle}>{booking.destination}</Text>
+              <Text>Date: {booking.date}</Text>
+              <Text>Guests: {booking.guests}</Text>
+              <Text>Cellphone Number: {booking.budget}</Text>
+              <Text>Status: {booking.paid ? "✅ Paid" : "❌ Not Paid"}</Text>
 
-              <TouchableOpacity
-                onPress={() => quickEdit(item.id, item.guests || 1)}
-                style={styles.button}
-              >
-                <Text style={styles.buttonText}>+ Add Guest</Text>
-              </TouchableOpacity>
+              <View style={styles.cardButtons}>
+                {/* ✏️ Edit */}
+                <TouchableOpacity
+                  style={[styles.cardBtn, { backgroundColor: "#0077b6" }]}
+                  onPress={() => editBooking(index)}
+                >
+                  <Text style={styles.btnText}>✏️ Edit</Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={() => removeBooking(item.id)}
-                style={[styles.button, { backgroundColor: "#f55" }]}
-              >
-                <Text style={styles.buttonText}>Cancel Booking</Text>
-              </TouchableOpacity>
+                {/* 🗑️ Delete */}
+                <TouchableOpacity
+                  style={[styles.cardBtn, { backgroundColor: "#e63946" }]}
+                  onPress={() => deleteBooking(index)}
+                >
+                  <Text style={styles.btnText}>🗑️ Delete</Text>
+                </TouchableOpacity>
+
+                {/* 💳 Pay Now (only if not yet paid) */}
+                {!booking.paid && (
+                  <TouchableOpacity
+                    style={[styles.cardBtn, { backgroundColor: "#2a9d8f" }]}
+                    onPress={() => handlePayment(booking, index)}
+                  >
+                    <Text style={styles.btnText}>💳 Pay Now</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
-          )}
-          ListEmptyComponent={<Text>No bookings yet.</Text>}
-        />
-      )}
+          ))
+        ) : (
+          <Text style={styles.subtitle}>No trips booked yet.</Text>
+        )}
+      </ScrollView>
 
-      <Button title="Back to Home" onPress={() => router.push("/home")} />
+      {/* 🏠 Back to Home */}
+      <View style={styles.buttonsRow}>
+        <TouchableOpacity
+          style={[styles.button, { backgroundColor: "#0077b6" }]}
+          onPress={() => router.replace("/home")}
+        >
+          <Text style={styles.buttonText}>🏠 Back to Home</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
+// 🎨 STYLES
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: "#eaf9ff",
     padding: 20,
-    backgroundColor: "#fff",
   },
   title: {
-    fontSize: 22,
+    fontSize: 26,
     fontWeight: "bold",
-    marginBottom: 12,
+    color: "#023e8a",
+    marginBottom: 20,
+    textAlign: "center",
+  },
+  scroll: {
+    marginBottom: 20,
   },
   card: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
+    backgroundColor: "white",
+    padding: 15,
+    borderRadius: 12,
     marginBottom: 12,
-    backgroundColor: "#f9f9f9",
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 4,
+    elevation: 2,
   },
-  label: {
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 6,
+  },
+  subtitle: {
+    textAlign: "center",
     fontSize: 16,
-    marginBottom: 4,
-  },
-  labelSmall: {
-    fontSize: 12,
     color: "#555",
-    marginBottom: 8,
+  },
+  cardButtons: {
+    flexDirection: "row",
+    marginTop: 10,
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+  },
+  cardBtn: {
+    flexGrow: 1,
+    padding: 10,
+    borderRadius: 8,
+    marginHorizontal: 5,
+    marginVertical: 4,
+    alignItems: "center",
+  },
+  btnText: {
+    color: "white",
+    fontWeight: "bold",
+  },
+  buttonsRow: {
+    marginTop: 10,
   },
   button: {
-    marginTop: 8,
-    padding: 10,
-    borderRadius: 6,
-    backgroundColor: "#007AFF",
+    padding: 14,
+    borderRadius: 10,
+    alignItems: "center",
   },
   buttonText: {
-    color: "#fff",
-    textAlign: "center",
-    fontWeight: "600",
+    color: "white",
+    fontWeight: "bold",
   },
 });
